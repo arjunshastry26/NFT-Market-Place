@@ -1,0 +1,208 @@
+require("dotenv").config();
+const express = require("express");
+const cors = require("cors");
+const multer = require("multer");
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const mongoose = require("mongoose");
+const sharpPhash = require("sharp-phash");
+const Web3 = require("web3");
+
+const NFT = require("./models/NFT");
+const UserTrust = require("./models/UserTrust");
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
+app.use("/metadata", express.static(path.join(__dirname, "metadata")));
+
+const upload = multer({ dest: path.join(__dirname, "uploads") });
+const PHASH_THRESHOLD = 10;
+
+const RPC_URL = process.env.RPC_URL || "http://127.0.0.1:7545";
+const web3 = new Web3(RPC_URL);
+const contractABI = JSON.parse(process.env.CONTRACT_ABI || "[]");
+const contractAddress = process.env.CONTRACT_ADDRESS || "";
+const contract = contractAddress ? new web3.eth.Contract(contractABI, contractAddress) : null;
+
+mongoose
+  .connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/nft_market")
+  .then(() => console.log("MongoDB connected"))
+  .catch((e) => console.error("MongoDB connection failed", e.message));
+
+function hammingDistance(hexA, hexB) {
+  const a = BigInt(`0x${hexA}`);
+  const b = BigInt(`0x${hexB}`);
+  let xor = a ^ b;
+  let count = 0;
+  while (xor > 0n) {
+    count += Number(xor & 1n);
+    xor >>= 1n;
+  }
+  return count;
+}
+
+async function getOrCreateUser(wallet) {
+  const normalized = wallet.toLowerCase();
+  let user = await UserTrust.findOne({ wallet: normalized });
+  if (!user) {
+    user = await UserTrust.create({ wallet: normalized, trustScore: 50 });
+  }
+  return user;
+}
+
+function trustLabel(score) {
+  if (score >= 80) return "High Trust";
+  if (score >= 50) return "Medium Trust";
+  return "Low Trust";
+}
+
+app.post("/upload", upload.single("file"), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: "No file provided" });
+
+    const fileBuffer = fs.readFileSync(req.file.path);
+    const sha256 = crypto.createHash("sha256").update(fileBuffer).digest("hex");
+    const pHash = await sharpPhash(req.file.path);
+
+    const existing = await NFT.find({ pHash: { $exists: true, $ne: null } });
+    const similar = existing
+      .map((item) => ({ tokenId: item.tokenId, distance: hammingDistance(pHash, item.pHash) }))
+      .filter((x) => x.distance < PHASH_THRESHOLD);
+
+    const duplicateFlag = similar.length > 0;
+
+    return res.json({
+      filePath: `/uploads/${path.basename(req.file.path)}`,
+      fileHash: sha256,
+      pHash,
+      duplicateFlag,
+      similar,
+      threshold: PHASH_THRESHOLD,
+      explanation:
+        "pHash turns an image into a compact perceptual signature. Hamming distance < 10 indicates strong visual similarity in this demo."
+    });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/mint", async (req, res) => {
+  try {
+    const { title, description, creator, tokenURI, fileHash, pHash, duplicateFlag, isSoulbound, priceEth } = req.body;
+    if (!creator || !tokenURI || !fileHash) {
+      return res.status(400).json({ error: "creator, tokenURI, fileHash are required" });
+    }
+
+    const metadata = {
+      title,
+      description,
+      creator,
+      timestamp: new Date().toISOString(),
+      fileHash
+    };
+
+    const metadataFile = `${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
+    const metadataPath = path.join(__dirname, "metadata", metadataFile);
+    fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
+
+    let tokenId = Date.now();
+    if (contract) {
+      const accounts = await web3.eth.getAccounts();
+      const receipt = await contract.methods
+        .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
+        .send({ from: creator || accounts[0], gas: 3000000 });
+      tokenId = Number(receipt.events.NFTMinted.returnValues.tokenId);
+    }
+
+    const nft = await NFT.create({
+      tokenId,
+      title,
+      description,
+      creator: creator.toLowerCase(),
+      owner: creator.toLowerCase(),
+      priceEth: priceEth || 0,
+      tokenURI,
+      fileHash,
+      pHash,
+      duplicateFlag: Boolean(duplicateFlag),
+      isSoulbound: Boolean(isSoulbound),
+      duplicateOf: []
+    });
+
+    const user = await getOrCreateUser(creator);
+    user.trustScore += duplicateFlag ? -20 : 5;
+    await user.save();
+
+    res.json({ nft, trustScore: user.trustScore, trustLabel: trustLabel(user.trustScore), metadataUrl: `/metadata/${metadataFile}` });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/nfts", async (req, res) => {
+  try {
+    const { creator, minPrice, maxPrice, sortBy = "createdAt" } = req.query;
+    const query = {};
+    if (creator) query.creator = creator.toLowerCase();
+    if (minPrice || maxPrice) {
+      query.priceEth = {};
+      if (minPrice) query.priceEth.$gte = Number(minPrice);
+      if (maxPrice) query.priceEth.$lte = Number(maxPrice);
+    }
+
+    const sort = sortBy === "popularity" ? { popularity: -1 } : { createdAt: -1 };
+    const nfts = await NFT.find(query).sort(sort);
+    res.json(nfts);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/buy", async (req, res) => {
+  try {
+    const { tokenId, buyer, valueEth } = req.body;
+    const nft = await NFT.findOne({ tokenId: Number(tokenId) });
+    if (!nft) return res.status(404).json({ error: "NFT not found" });
+    if (nft.isSoulbound) return res.status(400).json({ error: "Soulbound NFT cannot be bought" });
+
+    if (contract) {
+      await contract.methods.buyNFT(tokenId).send({
+        from: buyer,
+        value: web3.utils.toWei(String(valueEth || nft.priceEth || 0), "ether"),
+        gas: 3000000
+      });
+    }
+
+    const seller = await getOrCreateUser(nft.owner);
+    seller.trustScore += 10;
+    await seller.save();
+
+    nft.owner = buyer.toLowerCase();
+    nft.popularity += 1;
+    await nft.save();
+
+    const buyerTrust = await getOrCreateUser(buyer);
+
+    res.json({
+      nft,
+      sellerTrust: seller.trustScore,
+      buyerTrust: buyerTrust.trustScore,
+      sellerLabel: trustLabel(seller.trustScore)
+    });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/profile/:wallet", async (req, res) => {
+  const wallet = req.params.wallet.toLowerCase();
+  const user = await getOrCreateUser(wallet);
+  const owned = await NFT.find({ owner: wallet });
+  res.json({ wallet, trustScore: user.trustScore, trustLabel: trustLabel(user.trustScore), owned });
+});
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));
