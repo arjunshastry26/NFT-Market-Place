@@ -2345,7 +2345,7 @@
   },
   "networks": {},
   "schemaVersion": "3.4.16",
-  "updatedAt": "2026-04-04T14:10:51.077Z",
+  "updatedAt": "2026-04-04T17:20:44.092Z",
   "devdoc": {
     "details": "ERC721 token with storage based token URI management.",
     "events": {

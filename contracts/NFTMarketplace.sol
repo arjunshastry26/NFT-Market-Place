@@ -108,4 +108,13 @@ contract NFTMarketplace is ERC721URIStorage, Ownable {
     function getListing(uint256 tokenId) external view returns (Listing memory) {
         return listings[tokenId];
     }
+
+    function burnNFT(uint256 tokenId) external {
+        require(ownerOf(tokenId) == msg.sender || msg.sender == owner(), "Not the owner or contract owner");
+        _burn(tokenId);
+        delete listings[tokenId];
+        delete tokenFileHash[tokenId];
+        delete tokenSoulbound[tokenId];
+        delete ownershipHistory[tokenId];
+    }
 }

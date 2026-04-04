@@ -144,16 +144,37 @@ app.post("/mint", async (req, res) => {
         : accounts.includes(creator.toLowerCase())
         ? creator.toLowerCase()
         : accounts[0];
-      const receipt = await contract.methods
-        .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
-        .send({ from: sender, gas: 3000000 });
-      tokenId = Number(receipt.events.NFTMinted.returnValues.tokenId);
-
-      if (Number(priceEth) > 0) {
-        await contract.methods
-          .listNFT(tokenId, web3.utils.toWei(String(priceEth), "ether"))
+      
+      try {
+        console.log(`\n🚀 MINTING NFT 🚀`);
+        console.log(`Title: ${title}`);
+        console.log(`Creator: ${creator}`);
+        console.log(`Sender: ${sender}`);
+        console.log(`Soulbound: ${Boolean(isSoulbound)}`);
+        console.log(`TokenURI: ${tokenURI}`);
+        console.log(`FileHash: 0x${fileHash}`);
+        
+        console.log(`Calling contract.methods.mintNFT(${tokenURI}, 0x${fileHash}, ${Boolean(isSoulbound)})`);
+        const receipt = await contract.methods
+          .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
           .send({ from: sender, gas: 3000000 });
-        listed = true;
+        tokenId = Number(receipt.events.NFTMinted.returnValues.tokenId);
+        console.log(`✅ Minted NFT #${tokenId}`);
+
+        if (Number(priceEth) > 0) {
+          console.log(`Listing NFT #${tokenId} for ${priceEth} ETH`);
+          await contract.methods
+            .listNFT(tokenId, web3.utils.toWei(String(priceEth), "ether"))
+            .send({ from: sender, gas: 3000000 });
+          listed = true;
+          console.log(`✅ Listed NFT #${tokenId}`);
+        }
+      } catch (contractError) {
+        console.error("Contract execution error:", contractError.message);
+        return res.status(400).json({ 
+          error: `Smart contract error: ${contractError.message}`,
+          details: contractError.toString()
+        });
       }
     }
 
@@ -180,7 +201,11 @@ app.post("/mint", async (req, res) => {
 
     res.json({ nft, trustScore: user.trustScore, trustLabel: trustLabel(user.trustScore), metadataUrl: `/metadata/${metadataFile}` });
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    console.error("Mint error:", error);
+    res.status(500).json({ 
+      error: error.message || "Failed to mint NFT",
+      details: error.toString()
+    });
   }
 });
 
@@ -210,26 +235,14 @@ app.post("/buy", async (req, res) => {
     if (!nft) return res.status(404).json({ error: "NFT not found" });
     if (nft.isSoulbound) return res.status(400).json({ error: "Soulbound NFT cannot be bought" });
 
-    if (contract) {
-      const accounts = await web3.eth.getAccounts();
-      const sender = backendSigner
-        ? backendSigner.address
-        : accounts.includes(buyer.toLowerCase())
-        ? buyer.toLowerCase()
-        : accounts[0];
-      await contract.methods.buyNFT(tokenId).send({
-        from: sender,
-        value: web3.utils.toWei(String(valueEth || nft.priceEth || 0), "ether"),
-        gas: 3000000
-      });
-    }
-
+    // NFT is already bought on-chain by frontend, just update database
     const seller = await getOrCreateUser(nft.owner);
     seller.trustScore += 10;
     await seller.save();
 
     nft.owner = buyer.toLowerCase();
     nft.popularity += 1;
+    nft.listed = false;
     await nft.save();
 
     const buyerTrust = await getOrCreateUser(buyer);
@@ -241,6 +254,7 @@ app.post("/buy", async (req, res) => {
       sellerLabel: trustLabel(seller.trustScore)
     });
   } catch (error) {
+    console.error("Buy error:", error);
     res.status(500).json({ error: error.message });
   }
 });
@@ -252,5 +266,30 @@ app.get("/profile/:wallet", async (req, res) => {
   res.json({ wallet, trustScore: user.trustScore, trustLabel: trustLabel(user.trustScore), owned });
 });
 
-const PORT = process.env.PORT || 5000;
+app.delete("/nft/:tokenId", async (req, res) => {
+  try {
+    const { tokenId } = req.params;
+    const wallet = req.headers['x-wallet']?.toLowerCase();
+    if (!wallet) return res.status(400).json({ error: "Wallet address required in x-wallet header" });
+
+    const nft = await NFT.findOne({ tokenId: Number(tokenId) });
+    if (!nft) return res.status(404).json({ error: "NFT not found in database" });
+    if (nft.owner !== wallet) return res.status(403).json({ error: "Not the owner" });
+
+    // Remove from database (NFT is already burned on-chain by frontend)
+    await NFT.findByIdAndDelete(nft._id);
+
+    // Update trust score (penalty for deleting)
+    const user = await getOrCreateUser(wallet);
+    user.trustScore = Math.max(0, user.trustScore - 5);
+    await user.save();
+
+    res.json({ message: "NFT deleted successfully", trustScore: user.trustScore });
+  } catch (error) {
+    console.error("Delete error:", error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+const PORT = process.env.PORT || 5001;
 app.listen(PORT, () => console.log(`Backend running on http://localhost:${PORT}`));

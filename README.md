@@ -111,7 +111,7 @@ Open `http://localhost:5173`.
 
 1. Start Ganache and MongoDB.
 2. Compile/migrate contract with Truffle.
-3. Start backend (`localhost:5000`) and frontend (`localhost:5173`).
+3. Start backend (`localhost:5001`) and frontend (`localhost:5173`).
 4. Connect MetaMask to Ganache account.
 5. Upload image on Upload page:
    - Backend computes SHA-256 + pHash

@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { motion } from 'framer-motion';
 
 export default function UploadPage() {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState('');
+  const [loading, setLoading] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', priceEth: 1, isSoulbound: false });
   const [duplicateMsg, setDuplicateMsg] = useState('');
 
@@ -27,21 +29,23 @@ export default function UploadPage() {
         return;
       }
 
+      setLoading(true);
       const fd = new FormData();
       fd.append('file', file);
 
-      const uploadRes = await axios.post('http://localhost:5000/upload', fd);
+      const uploadRes = await axios.post('http://localhost:5001/upload', fd);
       if (!uploadRes.data.filePath) {
         toast.error('Upload failed, no file path returned');
         return;
       }
 
       if (uploadRes.data.duplicateFlag) {
-        setDuplicateMsg('⚠ Potential copy detected (Hamming distance < 10). Minting is still allowed but flagged.');
+        setDuplicateMsg('⚠️ Potential copy detected (Hamming distance < 10). Minting is still allowed but flagged.');
         toast('Duplicate warning', { icon: '⚠️' });
       }
 
-      await axios.post('http://localhost:5000/mint', {
+      toast.loading('Minting NFT...');
+      await axios.post('http://localhost:5001/mint', {
         ...form,
         creator: wallet,
         tokenURI: uploadRes.data.filePath,
@@ -50,42 +54,144 @@ export default function UploadPage() {
         duplicateFlag: uploadRes.data.duplicateFlag
       });
 
-      toast.success('Mint successful');
+      toast.dismiss();
+      toast.success('🎉 Mint successful!');
       setForm({ title: '', description: '', priceEth: 1, isSoulbound: false });
       setFile(null);
       setPreview('');
       setDuplicateMsg('');
     } catch (error) {
+      toast.dismiss();
       console.error(error);
-      toast.error(error.response?.data?.error || error.message || 'Mint failed');
+      const errorMsg = error.response?.data?.error || error.response?.data?.details || error.message || 'Mint failed';
+      toast.error(errorMsg, { duration: 5 });
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="mb-4 text-3xl font-bold">Upload & Mint NFT</h1>
-      <div className="glass rounded-2xl p-5">
-        <div className="mb-3 rounded-xl border border-dashed border-cyan-400/50 p-6 text-center">
-          <input
-            type="file"
-            onChange={(e) => {
-              const picked = e.target.files[0];
-              setFile(picked);
-              setPreview(URL.createObjectURL(picked));
-            }}
-          />
-          <p className="mt-2 text-sm text-gray-300">Drag-and-drop area (click input to choose file)</p>
+    <div className="max-w-2xl mx-auto space-y-8">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
+        <h1 className="text-5xl font-bold bg-gradient-to-r from-cyan-400 to-purple-600 bg-clip-text text-transparent">✨ Mint Your NFT</h1>
+        <p className="text-gray-400 text-lg">Create and list your unique digital artwork</p>
+      </motion.div>
+
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.1 } }} className="backdrop-blur-sm border border-white/10 rounded-2xl p-8 bg-gradient-to-br from-slate-800/50 via-purple-900/30 to-slate-800/50 space-y-6">
+        
+        <div className="space-y-4">
+          <label className="block">
+            <div className="relative group rounded-xl border-2 border-dashed border-cyan-400/50 hover:border-cyan-400 transition p-8 text-center cursor-pointer bg-slate-700/20 hover:bg-slate-700/40">
+              <input
+                type="file"
+                className="absolute inset-0 opacity-0 cursor-pointer"
+                onChange={(e) => {
+                  const picked = e.target.files[0];
+                  if (picked) {
+                    setFile(picked);
+                    setPreview(URL.createObjectURL(picked));
+                  }
+                }}
+                accept="image/*"
+              />
+              <motion.div className="space-y-2" whileHover={{ scale: 1.05 }}>
+                <p className="text-3xl">🖼️</p>
+                <p className="text-sm font-semibold text-cyan-300">Click to upload or drag-and-drop</p>
+                <p className="text-xs text-gray-400">PNG, JPG, GIF up to 10MB</p>
+              </motion.div>
+            </div>
+          </label>
+          
+          {preview && (
+            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="relative group">
+              <img src={preview} alt="preview" className="h-64 w-full rounded-xl object-cover shadow-2xl shadow-purple-500/30" />
+              <motion.button
+                whileHover={{ scale: 1.1 }}
+                onClick={() => { setFile(null); setPreview(''); }}
+                className="absolute top-2 right-2 bg-red-600/80 hover:bg-red-700 rounded-lg p-2 text-white transition"
+              >
+                ✕
+              </motion.button>
+            </motion.div>
+          )}
         </div>
-        {preview && <img src={preview} className="mb-4 h-64 w-full rounded-lg object-cover" />}
-        <input className="mb-2 w-full rounded bg-black/30 p-2" placeholder="Title" onChange={(e) => setForm({ ...form, title: e.target.value })} />
-        <textarea className="mb-2 w-full rounded bg-black/30 p-2" placeholder="Description" onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        <input className="mb-2 w-full rounded bg-black/30 p-2" placeholder="Price in ETH" type="number" onChange={(e) => setForm({ ...form, priceEth: Number(e.target.value) })} />
-        <label className="mb-4 flex items-center gap-2">
-          <input type="checkbox" onChange={(e) => setForm({ ...form, isSoulbound: e.target.checked })} /> Soulbound NFT
-        </label>
-        {duplicateMsg && <p className="mb-3 rounded bg-red-500/20 p-2 text-sm">{duplicateMsg}</p>}
-        <button className="w-full rounded bg-gradient-to-r from-fuchsia-500 to-cyan-500 py-2 font-semibold" onClick={handleUpload}>Mint NFT</button>
-      </div>
+
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-gray-300 mb-2">📝 Title</label>
+            <input
+              className="w-full rounded-lg bg-slate-700/50 border border-white/10 px-4 py-3 text-white placeholder-gray-500 focus:border-cyan-500/50 focus:outline-none transition"
+              placeholder="My Awesome NFT"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-300 mb-2">📖 Description</label>
+            <textarea
+              className="w-full rounded-lg bg-slate-700/50 border border-white/10 px-4 py-3 text-white placeholder-gray-500 focus:border-cyan-500/50 focus:outline-none transition resize-none"
+              placeholder="Tell the story behind your NFT..."
+              rows="4"
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-300 mb-2">💰 Price (ETH)</label>
+            <input
+              className="w-full rounded-lg bg-slate-700/50 border border-white/10 px-4 py-3 text-white placeholder-gray-500 focus:border-cyan-500/50 focus:outline-none transition"
+              placeholder="1.5"
+              type="number"
+              step="0.01"
+              min="0"
+              value={form.priceEth}
+              onChange={(e) => setForm({ ...form, priceEth: Number(e.target.value) })}
+            />
+          </div>
+
+          <label className="flex items-center gap-3 p-4 rounded-lg bg-slate-700/30 border border-amber-500/30 hover:border-amber-500/50 cursor-pointer transition">
+            <input
+              type="checkbox"
+              className="w-5 h-5 rounded accent-amber-500"
+              checked={form.isSoulbound}
+              onChange={(e) => setForm({ ...form, isSoulbound: e.target.checked })}
+            />
+            <div>
+              <p className="font-semibold text-white">🔒 Soulbound NFT</p>
+              <p className="text-xs text-gray-400">Cannot be transferred or sold</p>
+            </div>
+          </label>
+        </div>
+
+        {duplicateMsg && (
+          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="rounded-lg bg-amber-500/20 border border-amber-500/50 p-4">
+            <p className="text-sm text-amber-200">{duplicateMsg}</p>
+          </motion.div>
+        )}
+
+        <motion.button
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={handleUpload}
+          disabled={loading || !file || !form.title}
+          className={`w-full rounded-lg py-3 font-semibold text-white transition-all ${
+            loading || !file || !form.title
+              ? 'bg-slate-600/50 text-slate-400 cursor-not-allowed'
+              : 'bg-gradient-to-r from-purple-600 to-cyan-500 hover:from-purple-700 hover:to-cyan-600 shadow-lg shadow-purple-500/40 hover:shadow-purple-500/60'
+          }`}
+        >
+          {loading ? (
+            <div className="flex items-center justify-center gap-2">
+              <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity }} className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full" />
+              Minting...
+            </div>
+          ) : (
+            '✨ Mint NFT'
+          )}
+        </motion.button>
+      </motion.div>
     </div>
   );
 }
