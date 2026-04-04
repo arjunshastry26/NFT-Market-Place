@@ -1,4 +1,4 @@
-# TrustNFT Marketplace (Truffle + Ganache + React + Express + MongoDB)
+# TrustNFT Marketplace
 
 A demo-ready college-lab NFT marketplace with:
 - ERC-721 minting/listing/buying
