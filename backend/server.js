@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const mongoose = require("mongoose");
 const sharpPhash = require("sharp-phash");
-const Web3 = require("web3");
+const { Web3 } = require("web3");
 
 const NFT = require("./models/NFT");
 const UserTrust = require("./models/UserTrust");
@@ -22,8 +22,22 @@ const upload = multer({ dest: path.join(__dirname, "uploads") });
 const PHASH_THRESHOLD = 10;
 
 const RPC_URL = process.env.RPC_URL || "http://127.0.0.1:7545";
-const web3 = new Web3(RPC_URL);
-const contractABI = JSON.parse(process.env.CONTRACT_ABI || "[]");
+const web3 = new Web3(new Web3.providers.HttpProvider(RPC_URL));
+
+let contractABI = [];
+const envABI = process.env.CONTRACT_ABI;
+if (envABI && envABI.trim() !== "[]") {
+  try {
+    contractABI = JSON.parse(envABI);
+  } catch (error) {
+    console.warn("Invalid CONTRACT_ABI in .env, falling back to build artifact");
+  }
+}
+if (contractABI.length === 0) {
+  const contractArtifact = require("../build/contracts/NFTMarketplace.json");
+  contractABI = contractArtifact.abi;
+}
+
 const contractAddress = process.env.CONTRACT_ADDRESS || "";
 const contract = contractAddress ? new web3.eth.Contract(contractABI, contractAddress) : null;
 

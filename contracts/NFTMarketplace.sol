@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.19;
 
 import "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
@@ -28,7 +28,7 @@ contract NFTMarketplace is ERC721URIStorage, Ownable {
     event NFTListed(uint256 indexed tokenId, uint256 price, address indexed seller);
     event NFTSold(uint256 indexed tokenId, uint256 price, address indexed buyer, address seller);
 
-    constructor() ERC721("TrustNFT", "TNFT") Ownable(msg.sender) {}
+    constructor() ERC721("TrustNFT", "TNFT") Ownable() {}
 
     function mintNFT(string memory tokenURI, bytes32 fileHash, bool isSoulbound) external returns (uint256) {
         uint256 tokenId = _nextTokenId;
@@ -83,19 +83,19 @@ contract NFTMarketplace is ERC721URIStorage, Ownable {
         ownershipHistory[tokenId].push(to);
     }
 
-    function transferFrom(address from, address to, uint256 tokenId) public override {
+    function transferFrom(address from, address to, uint256 tokenId) public override(ERC721, IERC721) {
         require(!tokenSoulbound[tokenId], "Soulbound token cannot be transferred");
         super.transferFrom(from, to, tokenId);
         ownershipHistory[tokenId].push(to);
     }
 
-    function safeTransferFrom(address from, address to, uint256 tokenId) public override {
+    function safeTransferFrom(address from, address to, uint256 tokenId) public override(ERC721, IERC721) {
         require(!tokenSoulbound[tokenId], "Soulbound token cannot be transferred");
         super.safeTransferFrom(from, to, tokenId);
         ownershipHistory[tokenId].push(to);
     }
 
-    function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data) public override {
+    function safeTransferFrom(address from, address to, uint256 tokenId, bytes memory data) public override(ERC721, IERC721) {
         require(!tokenSoulbound[tokenId], "Soulbound token cannot be transferred");
         super.safeTransferFrom(from, to, tokenId, data);
         ownershipHistory[tokenId].push(to);
