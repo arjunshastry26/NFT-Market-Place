@@ -25,7 +25,6 @@ export default function UploadPage() {
       ...form,
       creator: wallet,
       tokenURI: uploadRes.data.filePath,
-      filePath: uploadRes.data.filePath,
       fileHash: uploadRes.data.fileHash,
       pHash: uploadRes.data.pHash,
       duplicateFlag: uploadRes.data.duplicateFlag

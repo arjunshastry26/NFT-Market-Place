@@ -88,22 +88,6 @@ npm run dev
 
 Open `http://localhost:5173`.
 
-## 5) Seed database with cool demo NFTs
-
-From the repo root:
-
-```bash
-cd backend
-npm install
-npm run seed
-```
-
-What this does:
-- Inserts 3 demo NFTs (`Neon Samurai`, `Aurora Whale`, `Soulbound Diploma`) with image URLs so cards look populated immediately.
-- Upserts trust scores for demo creator wallets using the same logic (+5 original / -20 flagged duplicate).
-
-After seeding, open Marketplace and click **Apply Filters** to refresh cards.
-
 ## Duplicate detection details (novel feature)
 
 - We compute pHash (`sharp-phash`) for uploaded images.
@@ -138,16 +122,6 @@ After seeding, open Marketplace and click **Apply Filters** to refresh cards.
 7. In Marketplace, list and buy NFT using another Ganache account.
 8. Open Profile page to view trust score label:
    - High Trust / Medium / Low
-
-
-## Troubleshooting: marketplace shows no images
-
-If you only see the filter bar and no cards/images:
-
-1. You likely have no minted NFTs yet — go to **Upload** and mint one first.
-2. Confirm backend is running (`http://localhost:5000`) because images are served from `/uploads`.
-3. Confirm MongoDB is running and `GET /nfts` returns data.
-4. Reopen Marketplace and click **Apply Filters** with empty filters.
 
 ## Notes
 

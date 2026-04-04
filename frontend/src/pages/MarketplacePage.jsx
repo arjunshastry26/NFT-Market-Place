@@ -35,15 +35,9 @@ export default function MarketplacePage() {
         </select>
         <button className="rounded bg-cyan-600 p-2" onClick={fetchNFTs}>Apply Filters</button>
       </div>
-      {nfts.length === 0 ? (
-        <div className="glass rounded-2xl p-10 text-center text-gray-300">
-          No NFTs yet. Mint one from the Upload page to see image cards here.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {nfts.map((nft) => <NFTCard key={nft.tokenId} nft={nft} onBuy={handleBuy} />)}
-        </div>
-      )}
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {nfts.map((nft) => <NFTCard key={nft.tokenId} nft={nft} onBuy={handleBuy} />)}
+      </div>
     </div>
   );
 }

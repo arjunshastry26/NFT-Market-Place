@@ -1,31 +1,9 @@
 import { motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
 
 export default function NFTCard({ nft, onBuy }) {
-  const [brokenImage, setBrokenImage] = useState(false);
-
-  const imageSrc = useMemo(() => {
-    const raw = nft.filePath || nft.tokenURI || '';
-    if (!raw) return '';
-    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
-    if (raw.startsWith('ipfs://')) return `https://ipfs.io/ipfs/${raw.replace('ipfs://', '')}`;
-    return `http://localhost:5000${raw}`;
-  }, [nft.filePath, nft.tokenURI]);
-
   return (
     <motion.div whileHover={{ scale: 1.03 }} className="glass rounded-2xl p-4 shadow-xl shadow-purple-900/20">
-      {!brokenImage && imageSrc ? (
-        <img
-          src={imageSrc}
-          alt={nft.title}
-          className="h-44 w-full rounded-xl object-cover"
-          onError={() => setBrokenImage(true)}
-        />
-      ) : (
-        <div className="flex h-44 w-full items-center justify-center rounded-xl bg-black/30 text-sm text-gray-400">
-          Image unavailable
-        </div>
-      )}
+      <img src={`http://localhost:5000${nft.filePath}`} alt={nft.title} className="h-44 w-full rounded-xl object-cover" />
       <h3 className="mt-3 text-lg font-semibold">{nft.title}</h3>
       <p className="line-clamp-2 text-sm text-gray-300">{nft.description}</p>
       <div className="mt-2 text-xs text-gray-400">Creator: {nft.creator.slice(0, 10)}...</div>
