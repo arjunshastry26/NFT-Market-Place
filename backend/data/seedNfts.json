@@ -1,0 +1,47 @@
+[
+  {
+    "tokenId": 1001,
+    "title": "Neon Samurai #1",
+    "description": "Cyberpunk warrior portrait with neon rain and glitched skyline.",
+    "creator": "0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1",
+    "owner": "0x90f8bf6a479f320ead074411a4b0e7944ea8c9c1",
+    "priceEth": 1.2,
+    "tokenURI": "https://images.unsplash.com/photo-1518773553398-650c184e0bb3",
+    "filePath": "https://images.unsplash.com/photo-1518773553398-650c184e0bb3",
+    "fileHash": "a98f5f8fb6ab9a6df4d7af795f4adf7427f30f2b4e5cb36f4b0a26e9c56540a1",
+    "pHash": "f0e1c2d3b4a59687",
+    "duplicateFlag": false,
+    "isSoulbound": false,
+    "popularity": 15
+  },
+  {
+    "tokenId": 1002,
+    "title": "Aurora Whale",
+    "description": "Dreamlike whale drifting through an aurora sky.",
+    "creator": "0xffcf8fdee72ac11b5c542428b35eef5769c409f0",
+    "owner": "0xffcf8fdee72ac11b5c542428b35eef5769c409f0",
+    "priceEth": 0.85,
+    "tokenURI": "https://images.unsplash.com/photo-1470115636492-6d2b56f9146d",
+    "filePath": "https://images.unsplash.com/photo-1470115636492-6d2b56f9146d",
+    "fileHash": "d08f285f1f6a8efe73958d9db87aef7fef3408b66f86b4a36478ca7cc6f3fe70",
+    "pHash": "f0e1c2d3b4a59680",
+    "duplicateFlag": true,
+    "isSoulbound": false,
+    "popularity": 8
+  },
+  {
+    "tokenId": 1003,
+    "title": "Soulbound Diploma",
+    "description": "Non-transferable graduation credential NFT.",
+    "creator": "0x22d491bde2303f2f43325b2108d26f1eaba1e32b",
+    "owner": "0x22d491bde2303f2f43325b2108d26f1eaba1e32b",
+    "priceEth": 0,
+    "tokenURI": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32",
+    "filePath": "https://images.unsplash.com/photo-1456324504439-367cee3b3c32",
+    "fileHash": "b8f8ca8e6445fe4f3ebf1962fa2a3434d8f3c72f0deefbac8a7dc2f340f7e634",
+    "pHash": "10f1e2d3c4b5a697",
+    "duplicateFlag": false,
+    "isSoulbound": true,
+    "popularity": 3
+  }
+]
