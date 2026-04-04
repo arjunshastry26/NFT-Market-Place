@@ -9,28 +9,56 @@ export default function UploadPage() {
   const [duplicateMsg, setDuplicateMsg] = useState('');
 
   const handleUpload = async () => {
-    if (!file) return;
-    const fd = new FormData();
-    fd.append('file', file);
+    try {
+      if (!file) {
+        toast.error('Please select a file before minting');
+        return;
+      }
 
-    const uploadRes = await axios.post('http://localhost:5000/upload', fd);
-    const wallet = window.ethereum && (await window.ethereum.request({ method: 'eth_requestAccounts' }))[0];
+      if (!window.ethereum) {
+        toast.error('Please install MetaMask or another Web3 wallet');
+        return;
+      }
 
-    if (uploadRes.data.duplicateFlag) {
-      setDuplicateMsg('⚠ Potential copy detected (Hamming distance < 10). Minting is still allowed but flagged.');
-      toast('Duplicate warning', { icon: '⚠️' });
+      const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+      const wallet = accounts?.[0];
+      if (!wallet) {
+        toast.error('Wallet connection failed');
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append('file', file);
+
+      const uploadRes = await axios.post('http://localhost:5000/upload', fd);
+      if (!uploadRes.data.filePath) {
+        toast.error('Upload failed, no file path returned');
+        return;
+      }
+
+      if (uploadRes.data.duplicateFlag) {
+        setDuplicateMsg('⚠ Potential copy detected (Hamming distance < 10). Minting is still allowed but flagged.');
+        toast('Duplicate warning', { icon: '⚠️' });
+      }
+
+      await axios.post('http://localhost:5000/mint', {
+        ...form,
+        creator: wallet,
+        tokenURI: uploadRes.data.filePath,
+        fileHash: uploadRes.data.fileHash,
+        pHash: uploadRes.data.pHash,
+        duplicateFlag: uploadRes.data.duplicateFlag
+      });
+
+      toast.success('Mint successful');
+      setForm({ title: '', description: '', priceEth: 1, isSoulbound: false });
+      setFile(null);
+      setPreview('');
+      setDuplicateMsg('');
+    } catch (error) {
+      console.error(error);
+      toast.error(error.response?.data?.error || error.message || 'Mint failed');
     }
-
-    await axios.post('http://localhost:5000/mint', {
-      ...form,
-      creator: wallet,
-      tokenURI: uploadRes.data.filePath,
-      fileHash: uploadRes.data.fileHash,
-      pHash: uploadRes.data.pHash,
-      duplicateFlag: uploadRes.data.duplicateFlag
-    });
-
-    toast.success('Mint successful');
   };
 
   return (

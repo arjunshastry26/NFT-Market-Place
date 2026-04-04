@@ -15,6 +15,7 @@ const nftSchema = new mongoose.Schema(
     duplicateFlag: { type: Boolean, default: false },
     duplicateOf: [Number],
     isSoulbound: { type: Boolean, default: false },
+    listed: { type: Boolean, default: true },
     popularity: { type: Number, default: 0 }
   },
   { timestamps: true }

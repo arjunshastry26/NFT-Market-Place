@@ -10,15 +10,16 @@ export default function NFTCard({ nft, onBuy }) {
       <div className="mt-2 flex flex-wrap gap-2">
         <span className="rounded-full bg-cyan-600/20 px-2 py-1 text-xs">{nft.priceEth} ETH</span>
         <span className="rounded-full bg-emerald-500/20 px-2 py-1 text-xs">{nft.trustLabel || 'Trust TBD'}</span>
+        {!nft.listed && <span className="rounded-full bg-slate-500/20 px-2 py-1 text-xs">Not Listed</span>}
         {nft.isSoulbound && <span className="rounded-full bg-amber-500/20 px-2 py-1 text-xs">🔒 Soulbound</span>}
         {nft.duplicateFlag && <span className="rounded-full bg-red-500/20 px-2 py-1 text-xs">Potential Copy</span>}
       </div>
       <button
         className="mt-4 w-full rounded-lg bg-white/10 py-2 text-sm transition hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-40"
         onClick={() => onBuy(nft)}
-        disabled={nft.isSoulbound}
+        disabled={nft.isSoulbound || !nft.listed}
       >
-        {nft.isSoulbound ? 'Cannot Buy' : 'Buy NFT'}
+        {nft.isSoulbound ? 'Cannot Buy' : !nft.listed ? 'Not Listed' : 'Buy NFT'}
       </button>
     </motion.div>
   );

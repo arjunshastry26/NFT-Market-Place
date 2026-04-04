@@ -18,11 +18,24 @@ app.use(express.json());
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use("/metadata", express.static(path.join(__dirname, "metadata")));
 
-const upload = multer({ dest: path.join(__dirname, "uploads") });
+const uploadsDir = path.join(__dirname, "uploads");
+const metadataDir = path.join(__dirname, "metadata");
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+if (!fs.existsSync(metadataDir)) fs.mkdirSync(metadataDir, { recursive: true });
+
+const upload = multer({ dest: uploadsDir });
 const PHASH_THRESHOLD = 10;
 
 const RPC_URL = process.env.RPC_URL || "http://127.0.0.1:7545";
 const web3 = new Web3(new Web3.providers.HttpProvider(RPC_URL));
+
+const PRIVATE_KEY = process.env.PRIVATE_KEY;
+let backendSigner = null;
+if (PRIVATE_KEY) {
+  backendSigner = web3.eth.accounts.privateKeyToAccount(PRIVATE_KEY);
+  web3.eth.accounts.wallet.add(backendSigner);
+  web3.eth.defaultAccount = backendSigner.address;
+}
 
 let contractABI = [];
 const envABI = process.env.CONTRACT_ABI;
@@ -123,12 +136,25 @@ app.post("/mint", async (req, res) => {
     fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 
     let tokenId = Date.now();
+    let listed = false;
     if (contract) {
       const accounts = await web3.eth.getAccounts();
+      const sender = backendSigner
+        ? backendSigner.address
+        : accounts.includes(creator.toLowerCase())
+        ? creator.toLowerCase()
+        : accounts[0];
       const receipt = await contract.methods
         .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
-        .send({ from: creator || accounts[0], gas: 3000000 });
+        .send({ from: sender, gas: 3000000 });
       tokenId = Number(receipt.events.NFTMinted.returnValues.tokenId);
+
+      if (Number(priceEth) > 0) {
+        await contract.methods
+          .listNFT(tokenId, web3.utils.toWei(String(priceEth), "ether"))
+          .send({ from: sender, gas: 3000000 });
+        listed = true;
+      }
     }
 
     const nft = await NFT.create({
@@ -139,10 +165,12 @@ app.post("/mint", async (req, res) => {
       owner: creator.toLowerCase(),
       priceEth: priceEth || 0,
       tokenURI,
+      filePath: tokenURI,
       fileHash,
       pHash,
       duplicateFlag: Boolean(duplicateFlag),
       isSoulbound: Boolean(isSoulbound),
+      listed,
       duplicateOf: []
     });
 
@@ -183,8 +211,14 @@ app.post("/buy", async (req, res) => {
     if (nft.isSoulbound) return res.status(400).json({ error: "Soulbound NFT cannot be bought" });
 
     if (contract) {
+      const accounts = await web3.eth.getAccounts();
+      const sender = backendSigner
+        ? backendSigner.address
+        : accounts.includes(buyer.toLowerCase())
+        ? buyer.toLowerCase()
+        : accounts[0];
       await contract.methods.buyNFT(tokenId).send({
-        from: buyer,
+        from: sender,
         value: web3.utils.toWei(String(valueEth || nft.priceEth || 0), "ether"),
         gas: 3000000
       });
