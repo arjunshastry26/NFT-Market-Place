@@ -88,6 +88,22 @@ npm run dev
 
 Open `http://localhost:5173`.
 
+## 5) Seed database with cool demo NFTs
+
+From the repo root:
+
+```bash
+cd backend
+npm install
+npm run seed
+```
+
+What this does:
+- Inserts 3 demo NFTs (`Neon Samurai`, `Aurora Whale`, `Soulbound Diploma`) with image URLs so cards look populated immediately.
+- Upserts trust scores for demo creator wallets using the same logic (+5 original / -20 flagged duplicate).
+
+After seeding, open Marketplace and click **Apply Filters** to refresh cards.
+
 ## Duplicate detection details (novel feature)
 
 - We compute pHash (`sharp-phash`) for uploaded images.

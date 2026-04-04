@@ -7,7 +7,8 @@ export default function NFTCard({ nft, onBuy }) {
   const imageSrc = useMemo(() => {
     const raw = nft.filePath || nft.tokenURI || '';
     if (!raw) return '';
-    if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('ipfs://')) return raw;
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    if (raw.startsWith('ipfs://')) return `https://ipfs.io/ipfs/${raw.replace('ipfs://', '')}`;
     return `http://localhost:5000${raw}`;
   }, [nft.filePath, nft.tokenURI]);
 
