@@ -148,7 +148,11 @@ export default function UploadPage() {
               min="0"
               value={form.priceEth}
               onChange={(e) => setForm({ ...form, priceEth: Number(e.target.value) })}
+              disabled={form.isSoulbound}
             />
+            {form.isSoulbound && (
+              <p className="mt-2 text-xs text-amber-300">Soulbound NFTs cannot be listed, so price is ignored.</p>
+            )}
           </div>
 
           <label className="flex items-center gap-3 p-4 rounded-lg bg-slate-700/30 border border-amber-500/30 hover:border-amber-500/50 cursor-pointer transition">
@@ -156,7 +160,7 @@ export default function UploadPage() {
               type="checkbox"
               className="w-5 h-5 rounded accent-amber-500"
               checked={form.isSoulbound}
-              onChange={(e) => setForm({ ...form, isSoulbound: e.target.checked })}
+              onChange={(e) => setForm({ ...form, isSoulbound: e.target.checked, priceEth: e.target.checked ? 0 : form.priceEth })}
             />
             <div>
               <p className="font-semibold text-white">🔒 Soulbound NFT</p>

@@ -158,10 +158,30 @@ app.post("/mint", async (req, res) => {
         const receipt = await contract.methods
           .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
           .send({ from: sender, gas: 3000000 });
-        tokenId = Number(receipt.events.NFTMinted.returnValues.tokenId);
+        
+        // Debug logging with BigInt handling
+        const replacer = (key, value) => typeof value === 'bigint' ? value.toString() : value;
+        console.log('Receipt:', JSON.stringify(receipt, replacer, 2));
+        
+        let mintEvent = null;
+        if (receipt.events) {
+          mintEvent = receipt.events.NFTMinted ||
+            Object.values(receipt.events).find((ev) => ev && ev.event === "NFTMinted");
+        }
+
+        if (mintEvent && mintEvent.returnValues) {
+          tokenId = Number(mintEvent.returnValues.tokenId);
+        } else {
+          // Fallback: use public getter for the next token id
+          const nextTokenId = await contract.methods.nextTokenId().call();
+          tokenId = Number(nextTokenId) - 1;
+        }
+        
         console.log(`✅ Minted NFT #${tokenId}`);
 
-        if (Number(priceEth) > 0) {
+        if (Boolean(isSoulbound) && Number(priceEth) > 0) {
+          console.log(`Soulbound NFT #${tokenId} cannot be listed. Skipping listing step.`);
+        } else if (Number(priceEth) > 0) {
           console.log(`Listing NFT #${tokenId} for ${priceEth} ETH`);
           await contract.methods
             .listNFT(tokenId, web3.utils.toWei(String(priceEth), "ether"))

@@ -45,6 +45,10 @@ contract NFTMarketplace is ERC721URIStorage, Ownable {
         return tokenId;
     }
 
+    function nextTokenId() external view returns (uint256) {
+        return _nextTokenId;
+    }
+
     function listNFT(uint256 tokenId, uint256 price) external {
         require(ownerOf(tokenId) == msg.sender, "Not token owner");
         require(!tokenSoulbound[tokenId], "Soulbound token cannot be listed");
