@@ -118,7 +118,7 @@ app.post("/upload", upload.single("file"), async (req, res) => {
 
 app.post("/mint", async (req, res) => {
   try {
-    const { title, description, creator, tokenURI, fileHash, pHash, duplicateFlag, isSoulbound, priceEth } = req.body;
+    const { title, description, creator, tokenURI, fileHash, pHash, duplicateFlag, isSoulbound, priceEth, tokenId: requestTokenId, transactionHash, listed: requestListed } = req.body;
     if (!creator || !tokenURI || !fileHash) {
       return res.status(400).json({ error: "creator, tokenURI, fileHash are required" });
     }
@@ -128,38 +128,63 @@ app.post("/mint", async (req, res) => {
       description,
       creator,
       timestamp: new Date().toISOString(),
-      fileHash
+      fileHash,
+      transactionHash
     };
 
     const metadataFile = `${Date.now()}-${Math.random().toString(36).slice(2)}.json`;
     const metadataPath = path.join(__dirname, "metadata", metadataFile);
     fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 
-    let tokenId = Date.now();
-    let listed = false;
-    if (contract) {
+    let tokenId = requestTokenId !== undefined ? Number(requestTokenId) : Date.now();
+    if (requestTokenId !== undefined && Number.isNaN(tokenId)) {
+      return res.status(400).json({ error: 'Invalid tokenId provided' });
+    }
+
+    let listed = Boolean(requestListed) || false;
+    let shouldSaveOnChain = contract && requestTokenId === undefined;
+    if (shouldSaveOnChain) {
       const accounts = await web3.eth.getAccounts();
       const sender = backendSigner
         ? backendSigner.address
-        : accounts.includes(creator.toLowerCase())
+        : accounts.map((a) => a.toLowerCase()).includes(creator.toLowerCase())
         ? creator.toLowerCase()
         : accounts[0];
       
+      const balance = BigInt(await web3.eth.getBalance(sender));
+      const gasEstimate = BigInt(
+        await contract.methods
+          .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
+          .estimateGas({ from: sender })
+      );
+      const gasPrice = BigInt(await web3.eth.getGasPrice());
+      const totalCost = gasEstimate * gasPrice;
+      if (balance < totalCost) {
+        return res.status(400).json({
+          error: `Sender ${sender} has insufficient ETH to cover gas. Balance ${web3.utils.fromWei(balance.toString(), 'ether')} ETH, estimated gas cost ${web3.utils.fromWei(totalCost.toString(), 'ether')} ETH.`,
+          sender,
+          balance: web3.utils.fromWei(balance.toString(), 'ether'),
+          estimatedGas: gasEstimate.toString(),
+          gasPrice: web3.utils.fromWei(gasPrice.toString(), 'gwei') + ' gwei'
+        });
+      }
+
       try {
         console.log(`\n🚀 MINTING NFT 🚀`);
         console.log(`Title: ${title}`);
         console.log(`Creator: ${creator}`);
         console.log(`Sender: ${sender}`);
+        console.log(`Sender Balance: ${web3.utils.fromWei(balance.toString(), 'ether')} ETH`);
         console.log(`Soulbound: ${Boolean(isSoulbound)}`);
         console.log(`TokenURI: ${tokenURI}`);
         console.log(`FileHash: 0x${fileHash}`);
+        console.log(`Estimated gas: ${gasEstimate.toString()}, gasPrice: ${web3.utils.fromWei(gasPrice.toString(), 'gwei')} gwei`);
         
         console.log(`Calling contract.methods.mintNFT(${tokenURI}, 0x${fileHash}, ${Boolean(isSoulbound)})`);
         const receipt = await contract.methods
           .mintNFT(tokenURI, `0x${fileHash}`, Boolean(isSoulbound))
-          .send({ from: sender, gas: 3000000 });
+          .send({ from: sender, gas: gasEstimate + 100000, gasPrice: gasPrice.toString() });
         
-        // Debug logging with BigInt handling
         const replacer = (key, value) => typeof value === 'bigint' ? value.toString() : value;
         console.log('Receipt:', JSON.stringify(receipt, replacer, 2));
         
@@ -172,7 +197,6 @@ app.post("/mint", async (req, res) => {
         if (mintEvent && mintEvent.returnValues) {
           tokenId = Number(mintEvent.returnValues.tokenId);
         } else {
-          // Fallback: use public getter for the next token id
           const nextTokenId = await contract.methods.nextTokenId().call();
           tokenId = Number(nextTokenId) - 1;
         }

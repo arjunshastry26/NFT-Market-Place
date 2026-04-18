@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import { Web3 } from 'web3';
 import { motion } from 'framer-motion';
+import { CONTRACT_ADDRESS, CONTRACT_ABI } from '../config/contract';
 
 export default function UploadPage() {
   const [file, setFile] = useState(null);
@@ -44,15 +46,92 @@ export default function UploadPage() {
         toast('Duplicate warning', { icon: '⚠️' });
       }
 
-      toast.loading('Minting NFT...');
+      const web3 = new Web3(window.ethereum);
+      const ethereumChainId = await window.ethereum.request({ method: 'eth_chainId' });
+      const chainIdRaw = ethereumChainId || (await web3.eth.getChainId());
+      const chainId = typeof chainIdRaw === 'string' && chainIdRaw.startsWith('0x') ? Number(chainIdRaw) : Number(chainIdRaw);
+      const validGanacheIds = new Set([1337, 5777, 31337]);
+      console.log('Chain check:', { ethereumChainId, chainIdRaw, chainId, networkVersion: window.ethereum.networkVersion });
+      if (!validGanacheIds.has(chainId)) {
+        throw new Error(
+          `MetaMask must be connected to a local Ganache network. Current chainId: ${chainIdRaw}. ` +
+          `Use Ganache RPC at http://127.0.0.1:7545 and import a funded Ganache account.`
+        );
+      }
+
+      const contract = new web3.eth.Contract(CONTRACT_ABI, CONTRACT_ADDRESS);
+      const deployedCode = await web3.eth.getCode(CONTRACT_ADDRESS);
+      if (!deployedCode || deployedCode === '0x') {
+        throw new Error(`No contract code found at ${CONTRACT_ADDRESS}. Confirm Ganache is running and the frontend is using the deployed contract address.`);
+      }
+      const connectedWallet = wallet.toLowerCase();
+      const fileHashHex = uploadRes.data.fileHash.startsWith('0x') ? uploadRes.data.fileHash : `0x${uploadRes.data.fileHash}`;
+      const nextTokenIdBeforeMint = await contract.methods.nextTokenId().call();
+      const mintedTokenId = Number(nextTokenIdBeforeMint);
+      const mintTx = contract.methods.mintNFT(uploadRes.data.filePath, fileHashHex, form.isSoulbound);
+      const mintGasRaw = await mintTx.estimateGas({ from: connectedWallet });
+      const mintGas = Number(mintGasRaw);
+      const mintGasLimit = (mintGas + 100000).toString();
+
+      const toastId = toast.loading('Sending mint transaction...', { duration: Infinity });
+      let mintReceipt;
+      try {
+        mintReceipt = await mintTx
+          .send({ from: connectedWallet, gas: mintGasLimit })
+          .on('transactionHash', (hash) => {
+            toast.loading(`Transaction sent: ${hash.slice(0, 10)}...`, { id: toastId, duration: Infinity });
+          })
+          .on('receipt', () => {
+            toast.success('Mint transaction confirmed!', { id: toastId });
+          });
+      } catch (sendError) {
+        toast.error('Mint transaction failed or was rejected', { id: toastId });
+        throw sendError;
+      }
+
+      if (!mintReceipt || mintReceipt.status === false) {
+        throw new Error('Mint transaction was mined but failed on-chain. Check MetaMask or Ganache logs.');
+      }
+
+      console.log('mintReceipt', mintReceipt);
+      console.log('Pre-mint nextTokenId', nextTokenIdBeforeMint);
+
+      if (Number.isNaN(mintedTokenId) || mintedTokenId < 0) {
+        throw new Error('Unable to determine minted tokenId before mint. Check contract state or ABI.');
+      }
+
+      let listed = false;
+      if (!form.isSoulbound && Number(form.priceEth) > 0) {
+        const listingTx = contract.methods.listNFT(mintedTokenId, web3.utils.toWei(String(form.priceEth), 'ether'));
+        const listGasRaw = await listingTx.estimateGas({ from: connectedWallet });
+        const listGas = Number(listGasRaw);
+        const listingId = toast.loading('Creating listing transaction...', { duration: Infinity });
+
+        await listingTx
+          .send({ from: connectedWallet, gas: (listGas + 100000).toString() })
+          .on('transactionHash', (hash) => {
+            toast.loading(`Listing sent: ${hash.slice(0, 10)}...`, { id: listingId, duration: Infinity });
+          })
+          .on('receipt', () => {
+            toast.success('NFT listed successfully', { id: listingId });
+          });
+
+        listed = true;
+      }
+
+      const savingId = toast.loading('Saving NFT to backend...', { duration: Infinity });
       await axios.post('http://localhost:5001/mint', {
         ...form,
         creator: wallet,
         tokenURI: uploadRes.data.filePath,
         fileHash: uploadRes.data.fileHash,
         pHash: uploadRes.data.pHash,
-        duplicateFlag: uploadRes.data.duplicateFlag
+        duplicateFlag: uploadRes.data.duplicateFlag,
+        tokenId: mintedTokenId,
+        transactionHash: mintReceipt.transactionHash,
+        listed
       });
+      toast.success('🎉 Mint successful!', { id: savingId });
 
       toast.dismiss();
       toast.success('🎉 Mint successful!');

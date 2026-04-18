@@ -1654,7 +1654,7 @@
   },
   "networks": {},
   "schemaVersion": "3.4.16",
-  "updatedAt": "2026-04-06T14:03:32.021Z",
+  "updatedAt": "2026-04-16T19:32:28.380Z",
   "devdoc": {
     "details": "Required interface of an ERC721 compliant contract.",
     "events": {
